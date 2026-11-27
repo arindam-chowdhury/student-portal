@@ -6,3 +6,172 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// =========================
+// ENUMS
+// =========================
+
+enum FeeStatus {
+  PENDING
+  PARTIAL
+  PAID
+  DUE
+  WAIVED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  OTHERS
+}
+
+// ========================
+// USER MANAGEMENT
+// ========================
+
+model User {
+  id  String @id @default(uuid())
+  name String
+  email String @unique
+  passwordHash String
+  phone String?
+
+  // Student information
+  batchId String?
+  className String?
+  rollNumber String?
+
+  // Account status
+  isActive Boolean @default(true)
+
+  // Relationships
+  roles UserRole[]
+  batch Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull )
+
+  // Fee relationships
+  studentFees StudentFee[]
+  assignedFees StudentFee[] @relation("FeeAssignedBy")
+  recordedPayments FeePayment[] @relation("PaymentRecordedBy")
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([batchId])
+  @@index([className])
+  @@map("users")
+}
+
+// ========================
+// ROLE MANAGEMENT (RBAC)
+// ========================
+
+model Role {
+  id String @id @default(uuid())
+  name String @unique
+  description String?
+
+  // Relationships
+  users UserRole[]
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("roles")
+}
+
+model UserRole {
+  id String @id @default(uuid())
+
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+// ========================
+// BATCH MANAGEMENT
+// ========================
+model Batch {
+  id String @id @default(uuid())
+  name String @unique
+  monthlyFee Decimal @db.Decimal(10, 2)
+
+  students User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("batches")
+}
+
+// ========================
+// STUDENT FEE MANAGEMENT
+// ========================
+model StudentFee {
+  id String @id @default(uuid())
+
+  studentId String
+  student User @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  month Int
+  year Int
+
+  // Fee amount at the time of assignment
+  amount Decimal @db.Decimal(10, 2)
+  paidAmount Decimal @default(0) @db.Decimal(10, 2)
+
+  status FeeStatus @default(PENDING)
+  dueDate DateTime?
+
+  // Admin who assign the fee
+  assignedById String?
+  assignedBy User? @relation("FeeAssignedBy", fields: [assignedById], references: [id], onDelete: SetDefault)
+
+  // Payment Records
+  payments FeePayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, month, year])
+  @@index([month, year])
+  @@index([status])
+  @@map("student_fees")
+}
+
+// ========================
+// FEE PAYMENT MANAGEMENT
+// ========================
+model FeePayment {
+  id String @unique @default(uuid())
+
+  studentFeeId String
+  studentFee StudentFee @relation(fields: [studentFeeId], references: [id], onDelete: Restrict)
+
+  amount Decimal @db.Decimal(10, 2)
+  paymentMethod PaymentMethod
+  paymentDate DateTime @default(now())
+
+  transactionId String?
+  remarks String?
+
+  // Admin who recorded the payment
+  receivedById String
+  receivedBy User @relation("PaymentRecordedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([studentFeeId])
+  @@index([paymentDate])
+  @@map("fee_payments")
+}
