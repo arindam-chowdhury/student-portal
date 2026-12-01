@@ -26,6 +26,12 @@ enum PaymentMethod {
   OTHERS
 }
 
+enum AccountStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
 // ========================
 // USER MANAGEMENT
 // ========================
@@ -34,7 +40,7 @@ model User {
   id  String @id @default(uuid())
   name String
   email String @unique
-  passwordHash String
+  passwordHash String?
   phone String?
 
   // Student information
@@ -43,11 +49,18 @@ model User {
   rollNumber String?
 
   // Account status
-  isActive Boolean @default(true)
+  accountStatus AccountStatus @default(INVITED)
 
   // Relationships
   roles UserRole[]
   batch Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull )
+
+  // Authentication relations
+  invitations UserInvitation[]
+  sessions RefreshSession[]
+
+  // Invitation created by this user
+  createdInvitations UserInvitation[] @relation("InvitationCreatedBy")
 
   // Fee relationships
   studentFees StudentFee[]
@@ -61,6 +74,59 @@ model User {
   @@index([batchId])
   @@index([className])
   @@map("users")
+}
+
+// ========================
+// USER INVITATION MANAGEMENT
+// ========================
+
+model UserInvitation {
+  id String @id @default(uuid())
+
+  userId String
+  tokenHash String @unique
+  
+  expiresAt DateTime
+  usedAt DateTime
+
+  createdById String
+
+  // Relationships
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User @relation("InvitationCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_invitations")
+}
+
+// ========================
+// REFRESH TOKENS MANAGEMENT
+// ========================
+
+model RefreshSession {
+  id String @id @default(uuid())
+
+  userId String
+  tokenHash String @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  userAgent String?
+  ipAddress String?
+
+  // Relationships
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
 }
 
 // ========================
